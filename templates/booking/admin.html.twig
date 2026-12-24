@@ -1,0 +1,111 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Gestion - EMSIRB{% endblock %}
+
+{% block styles %}
+.admin-header { background:white; border-bottom:1px solid var(--line); }
+.stat { background:white; border:1px solid var(--line); border-radius:14px; padding:1.25rem; transition:.2s ease; }
+.stat:hover { border-color:rgba(255,107,53,.35); transform:translateY(-2px); box-shadow:0 10px 26px rgba(17,24,39,.06); }
+.table-card { background:white; border-radius:16px; overflow:hidden; border:1px solid var(--line); }
+.status { border-radius:999px; padding:.35rem .7rem; font-size:.78rem; font-weight:700; }
+.status-pending { background:#fff3cd; color:#946200; }.status-confirmed { background:#dff3e7; color:#277a43; }.status-cancelled { background:#f7dfdc; color:#a33b31; }
+{% endblock %}
+
+{% block body %}
+<header class="admin-header py-4">
+    <div class="container d-flex justify-content-between align-items-center">
+        <div><p class="text-muted mb-1">Espace administrateur</p><h2 class="fw-bold mb-0">Tableau de bord</h2></div>
+        <button class="btn btn-coral" data-bs-toggle="modal" data-bs-target="#addRoom"><i class="bi bi-plus-lg me-1"></i> Ajouter une salle</button>
+    </div>
+</header>
+<main class="container py-4">
+    <div class="row g-3 mb-4">
+        <div class="col-md-4"><div class="stat"><span class="text-muted">Salles</span><h3 class="fw-bold mb-0 mt-1">{{ rooms|length }}</h3></div></div>
+        <div class="col-md-4"><div class="stat"><span class="text-muted">Réservations</span><h3 class="fw-bold mb-0 mt-1">{{ reservations|length }}</h3></div></div>
+        <div class="col-md-4"><div class="stat"><span class="text-muted">Confirmées</span><h3 class="fw-bold mb-0 mt-1">{{ reservations|filter(r => r.status == 'confirmed')|length }}</h3></div></div>
+    </div>
+    <div class="table-card mb-4">
+        <div class="px-4 py-3 border-bottom"><h5 class="fw-bold mb-0">Réservations</h5></div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light"><tr><th class="ps-4">Client</th><th>Salle</th><th>Créneau</th><th>Total</th><th>Statut</th><th class="text-end pe-4">Actions</th></tr></thead>
+                <tbody>
+                {% for reservation in reservations %}
+                    <tr>
+                        <td class="ps-4"><strong>{{ reservation.client.fullName }}</strong><div class="text-muted small">{{ reservation.client.email }}</div></td>
+                        <td>{{ reservation.room.name }}</td>
+                        <td>{{ reservation.startDate|date('d/m/Y H:i') }}<br><span class="text-muted small">au {{ reservation.endDate|date('d/m/Y H:i') }}</span></td>
+                        <td class="fw-bold">{{ reservation.totalPrice|number_format(2, ',', ' ') }} DH</td>
+                        <td><span class="status status-{{ reservation.status }}">{{ reservation.status == 'pending' ? 'En attente' : (reservation.status == 'confirmed' ? 'Confirmée' : 'Annulée') }}</span></td>
+                        <td class="text-end pe-4">
+                            {% if reservation.status != 'confirmed' %}
+                            <form class="d-inline" method="post" action="{{ path('app_admin_status', {id: reservation.id, status: 'confirmed'}) }}"><input type="hidden" name="_token" value="{{ csrf_token('reservation-status-' ~ reservation.id) }}"><button class="btn btn-sm btn-outline-success" title="Confirmer"><i class="bi bi-check-lg"></i></button></form>
+                            {% endif %}
+                            {% if reservation.status != 'cancelled' %}
+                            <form class="d-inline" method="post" action="{{ path('app_admin_status', {id: reservation.id, status: 'cancelled'}) }}"><input type="hidden" name="_token" value="{{ csrf_token('reservation-status-' ~ reservation.id) }}"><button class="btn btn-sm btn-outline-danger" title="Annuler"><i class="bi bi-x-lg"></i></button></form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="6" class="text-center text-muted py-5">Aucune réservation pour le moment.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="table-card">
+        <div class="px-4 py-3 border-bottom"><h5 class="fw-bold mb-0">Salles</h5></div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light"><tr><th class="ps-4">Salle</th><th>Type</th><th>Capacité</th><th>Tarif</th><th class="text-end pe-4">Actions</th></tr></thead>
+                <tbody>{% for room in rooms %}
+                <tr>
+                    <td class="ps-4 fw-bold">{{ room.name }}</td><td>{{ room.type }}</td><td>{{ room.capacity }} pers.</td><td>{{ room.pricePerHour|number_format(0, ',', ' ') }} DH / h</td>
+                    <td class="text-end pe-4">
+                        <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editRoom{{ room.id }}" title="Modifier"><i class="bi bi-pencil"></i></button>
+                        <form class="d-inline" method="post" action="{{ path('app_admin_room_delete', {id: room.id}) }}" onsubmit="return confirm('Supprimer cette salle ?')"><input type="hidden" name="_token" value="{{ csrf_token('delete-room-' ~ room.id) }}"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form>
+                    </td>
+                </tr>
+                <div class="modal fade" id="editRoom{{ room.id }}" tabindex="-1">
+                    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+                        <div class="modal-header"><h5 class="fw-bold mb-0">Modifier {{ room.name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                        <div class="modal-body p-4"><form method="post" action="{{ path('app_admin_room_edit', {id: room.id}) }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token('edit-room-' ~ room.id) }}">
+                            <div class="mb-3"><label class="form-label">Nom *</label><input class="form-control" name="name" value="{{ room.name }}" required></div>
+                            <div class="row g-3"><div class="col-md-6"><label class="form-label">Type</label><input class="form-control" name="type" value="{{ room.type }}"></div><div class="col-md-6"><label class="form-label">Capacité</label><input class="form-control" type="number" min="1" name="capacity" value="{{ room.capacity }}"></div><div class="col-md-6"><label class="form-label">Tarif / heure</label><input class="form-control" type="number" min="0" step="0.01" name="price" value="{{ room.pricePerHour }}"></div><div class="col-md-6"><label class="form-label">Image (URL)</label><input class="form-control" name="image" value="{{ room.image }}"></div></div>
+                            <button class="btn btn-coral w-100 mt-4" type="submit">Enregistrer</button>
+                        </form></div>
+                    </div></div>
+                </div>
+                {% endfor %}</tbody>
+            </table>
+        </div>
+    </div>
+    <div class="table-card mt-4">
+        <div class="px-4 py-3 border-bottom"><h5 class="fw-bold mb-0">Clients enregistrés</h5></div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light"><tr><th class="ps-4">Nom</th><th>Email</th><th>Téléphone</th><th>Réservations</th></tr></thead>
+                <tbody>
+                {% for client in clients %}
+                    <tr><td class="ps-4 fw-bold">{{ client.fullName }}</td><td>{{ client.email }}</td><td>{{ client.phone ?: '—' }}</td><td>{{ client.reservations|length }}</td></tr>
+                {% else %}
+                    <tr><td colspan="4" class="text-center text-muted py-5">Aucun client enregistré.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</main>
+<div class="modal fade" id="addRoom" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h5 class="fw-bold mb-0">Ajouter une salle</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body p-4"><form method="post" action="{{ path('app_admin_room_create') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('create-room') }}">
+            <div class="mb-3"><label class="form-label">Nom *</label><input class="form-control" name="name" required></div>
+            <div class="row g-3"><div class="col-md-6"><label class="form-label">Type</label><input class="form-control" name="type" value="Salle de réunion"></div><div class="col-md-6"><label class="form-label">Capacité</label><input class="form-control" type="number" min="1" name="capacity" value="10"></div><div class="col-md-6"><label class="form-label">Tarif / heure</label><input class="form-control" type="number" min="0" step="0.01" name="price" value="50"></div><div class="col-md-6"><label class="form-label">Image (URL)</label><input class="form-control" name="image"></div></div>
+            <button class="btn btn-coral w-100 mt-4" type="submit">Ajouter la salle</button>
+        </form></div>
+    </div></div>
+</div>
+{% endblock %}
